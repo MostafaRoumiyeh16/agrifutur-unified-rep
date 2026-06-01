@@ -1,0 +1,11 @@
+image,text,group
+bicycle.jpg,a photo of a bicycle,control
+cat.jpg,a photo of a cat,control
+dog.jpg,a photo of a dog,control
+tree.jpg,a photo of a tree,control
+insect.jpg,a photo of an insect,control
+corn_leaf.jpg,a photo of a corn leaf,agri
+soil.jpg,a photo of bare soil,agri
+weeds.jpg,a photo of weeds,agri
+diseased_leaf.jpg,a leaf with disease symptoms,agri
+healthy_leaf.jpg,a photo of a healthy green leaf,agri
