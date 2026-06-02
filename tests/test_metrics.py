@@ -28,3 +28,10 @@ def test_partial_match():
 def test_non_square_raises():
     with pytest.raises(ValueError):
         ranking_metrics(torch.zeros(2, 3))
+
+def test_r_at_k():
+    # image1 is rank 2 so R@1=0.5, R@2=1.0
+    sim = torch.tensor([[0.9, 0.1], [0.8, 0.2]])
+    result = ranking_metrics(sim, ks=(1, 2))
+    assert result["r@1"] == 0.5
+    assert result["r@2"] == 1.0

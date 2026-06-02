@@ -93,6 +93,23 @@ class SigLIPBackbone(Backbone):
         ).to(self.device)
         return self.model.text_model(**inputs).pooler_output
 
+class ALIGNBackbone(Backbone):
+    def __init__(self, model_name: str, device: str | None = None):
+        super().__init__(device)
+        from transformers import AlignModel, AlignProcessor
+
+        self.model = AlignModel.from_pretrained(model_name).eval().to(self.device)
+        self.processor = AlignProcessor.from_pretrained(model_name)
+        self.name = f"align/{model_name}"
+
+    def _encode_image_raw(self, images: List[Image.Image]) -> torch.Tensor:
+        inputs = self.processor(images=images, return_tensors="pt").to(self.device)
+        return self.model.get_image_features(**inputs).pooler_output
+
+    def _encode_text_raw(self, texts: List[str]) -> torch.Tensor:
+        inputs = self.processor(text=texts, padding=True,
+                                truncation=True, return_tensors="pt").to(self.device)
+        return self.model.get_text_features(**inputs).pooler_output
 
 def load_backbone(cfg: dict, device: str | None = None) -> Backbone:
     """Factory. cfg is one entry from config/backbones.yaml.
@@ -109,6 +126,8 @@ def load_backbone(cfg: dict, device: str | None = None) -> Backbone:
         return OpenCLIPBackbone(cfg["model_name"], cfg["pretrained"], device)
     if kind == "siglip":
         return SigLIPBackbone(cfg["model_name"], device)
+    if kind == "align":
+        return ALIGNBackbone(cfg["model_name"], device)
     raise ValueError(
         f"Unknown backbone type: {cfg['type']!r}. Choose 'openclip' or 'siglip'."
     )

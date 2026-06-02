@@ -3,6 +3,23 @@ openclip:
   model_name: ViT-B-32
   pretrained: laion2b_s34b_b79k
 
+openclip_large:
+  type: openclip
+  model_name: ViT-L-14
+  pretrained: laion2b_s32b_b82k
+
 siglip:
   type: siglip
   model_name: google/siglip-base-patch16-224
+
+siglip_large:
+  type: siglip
+  model_name: google/siglip-large-patch16-256
+
+siglip_so400m:
+  type: siglip
+  model_name: google/siglip-so400m-patch14-384
+
+align:
+  type: align
+  model_name: kakaobrain/align-base
