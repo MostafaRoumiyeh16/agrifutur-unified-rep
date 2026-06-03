@@ -11,11 +11,12 @@ Usage (from project root):
     python scripts/run_plantwild.py --backbone siglip  --dataset PATH/TO/plantwild_v2
     python scripts/run_plantwild.py --backbone all     --dataset PATH/TO/plantwild_v2
 """
-import torch
+
 import argparse
 import sys
 from pathlib import Path
 
+import torch
 import yaml
 from PIL import Image
 
@@ -53,28 +54,8 @@ def parse_args():
     return parser.parse_args()
 
 
-def encode_records(backbone, records):
-    """Encode all images and texts in the records list.
-
-    Returns:
-        img_emb: (N, D) normalized image embeddings
-        txt_emb: (N, D) normalized text embeddings
-    """
-    images = [Image.open(r["image_path"]).convert("RGB") for r in records]
-    texts  = [r["text"] for r in records]
-
-    print(f"  Encoding {len(records)} images ...")
-    img_emb = backbone.encode_image(images)
-
-    print(f"  Encoding {len(records)} captions ...")
-    txt_emb = backbone.encode_text(texts)
-
-    return img_emb, txt_emb
-
 # def encode_records(backbone, records, batch_size=16):
 #     """Encode all images and texts in small batches to avoid OOM."""
-#     from torch.utils.data import DataLoader
-
 #     all_img_emb = []
 #     all_txt_emb = []
 
@@ -92,6 +73,18 @@ def encode_records(backbone, records):
 #     img_emb = torch.cat(all_img_emb, dim=0)
 #     txt_emb = torch.cat(all_txt_emb, dim=0)
 #     return img_emb, txt_emb
+
+def encode_records(backbone, records):
+    """Encode all images and texts at once on the model's device (no batching)."""
+    images = [Image.open(r["image_path"]).convert("RGB") for r in records]
+    texts  = [r["text"] for r in records]
+
+    print(f"  Encoding {len(records)} images on {backbone.device} ...")
+    img_emb = backbone.encode_image(images).cpu()
+    print(f"  Encoding {len(records)} captions on {backbone.device} ...")
+    txt_emb = backbone.encode_text(texts).cpu()
+    print("  Done.")
+    return img_emb, txt_emb
 
 def print_report(backbone_name, records, metrics):
     width = 60
@@ -139,7 +132,7 @@ def main():
     all_metrics = {}
     for name in backbones_to_run:
         print(f"\nLoading backbone: {name} ...")
-        backbone = load_backbone(cfg[name])
+        backbone = load_backbone(cfg[name], device="cpu")
 
         img_emb, txt_emb = encode_records(backbone, records)
         sim = (img_emb @ txt_emb.T).cpu()
@@ -153,7 +146,9 @@ def main():
         print("COMPARISON")
         print("#" * 60)
         for name, m in all_metrics.items():
-            print(f"  {name:<12}  R@1={m['r@1']:.3f}  mean_rank={m['mean_rank']:.2f}")
+            print(f"  {name:<14}  R@1={m['r@1']:.3f}  "
+                  f"R@10={m.get('r@10', 0):.3f}  "
+                  f"mean_rank={m['mean_rank']:.2f}")
         winner = max(all_metrics, key=lambda k: all_metrics[k]["r@1"])
         print(f"\n  -> {winner} scores higher on PlantWild v2.")
         print("#" * 60)

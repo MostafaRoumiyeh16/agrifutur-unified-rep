@@ -23,3 +23,19 @@ siglip_so400m:
 align:
   type: align
   model_name: kakaobrain/align-base
+
+siglip2_base_384:
+  type: siglip2
+  model_name: google/siglip2-base-patch16-384
+
+siglip2_base_512:
+  type: siglip2
+  model_name: google/siglip2-base-patch16-512
+
+dfn_vit_b16:
+  type: openclip_hub
+  model_name: apple/DFN2B-CLIP-ViT-B-16
+
+siglip2_large_384:
+  type: siglip2
+  model_name: google/siglip2-large-patch16-384

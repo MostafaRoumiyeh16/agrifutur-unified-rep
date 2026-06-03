@@ -111,6 +111,53 @@ class ALIGNBackbone(Backbone):
                                 truncation=True, return_tensors="pt").to(self.device)
         return self.model.get_text_features(**inputs).pooler_output
 
+class OpenCLIPHubBackbone(Backbone):
+    """OpenCLIP-format models loaded directly from HF Hub via the hf-hub: prefix.
+
+    Covers BiomedCLIP and other community open_clip checkpoints that use
+    create_model_from_pretrained instead of create_model_and_transforms.
+    """
+
+    def __init__(self, hf_hub_id: str, device: str | None = None):
+        super().__init__(device)
+        import open_clip
+
+        model, preprocess = open_clip.create_model_from_pretrained(f"hf-hub:{hf_hub_id}")
+        self.model = model.eval().to(self.device)
+        self.preprocess = preprocess
+        self.tokenizer = open_clip.get_tokenizer(f"hf-hub:{hf_hub_id}")
+        self.name = f"openclip_hub/{hf_hub_id}"
+
+    def _encode_image_raw(self, images: List[Image.Image]) -> torch.Tensor:
+        batch = torch.stack([self.preprocess(img) for img in images]).to(self.device)
+        return self.model.encode_image(batch)
+
+    def _encode_text_raw(self, texts: List[str]) -> torch.Tensor:
+        tokens = self.tokenizer(texts).to(self.device)
+        return self.model.encode_text(tokens)
+
+class SigLIP2Backbone(Backbone):
+    """SigLIP2 models. Same get_*_features API as SigLIP but its own model class."""
+
+    def __init__(self, model_name: str, device: str | None = None):
+        super().__init__(device)
+        from transformers import AutoModel, AutoProcessor
+
+        self.model = AutoModel.from_pretrained(model_name).eval().to(self.device)
+        self.processor = AutoProcessor.from_pretrained(model_name)
+        self.name = f"siglip2/{model_name}"
+
+    def _encode_image_raw(self, images: List[Image.Image]) -> torch.Tensor:
+        inputs = self.processor(images=images, return_tensors="pt").to(self.device)
+        return self.model.get_image_features(**inputs).pooler_output
+
+    def _encode_text_raw(self, texts: List[str]) -> torch.Tensor:
+        inputs = self.processor(
+            text=texts, padding="max_length", truncation=True, return_tensors="pt"
+        ).to(self.device)
+        return self.model.get_text_features(**inputs).pooler_output
+
+    
 def load_backbone(cfg: dict, device: str | None = None) -> Backbone:
     """Factory. cfg is one entry from config/backbones.yaml.
 
@@ -128,6 +175,11 @@ def load_backbone(cfg: dict, device: str | None = None) -> Backbone:
         return SigLIPBackbone(cfg["model_name"], device)
     if kind == "align":
         return ALIGNBackbone(cfg["model_name"], device)
+    if kind == "openclip_hub":
+        return OpenCLIPHubBackbone(cfg["model_name"], device)
+    if kind == "siglip2":
+        return SigLIP2Backbone(cfg["model_name"], device)
+
     raise ValueError(
-        f"Unknown backbone type: {cfg['type']!r}. Choose 'openclip' or 'siglip'."
+        f"Unknown backbone type: {cfg['type']!r}."
     )
