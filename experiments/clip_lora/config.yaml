@@ -1,0 +1,31 @@
+# CLIP-LoRA experiment configuration. Everything is configurable here;
+# nothing is hardcoded in the Python files.
+
+model:
+  name: ViT-B-16-quickgelu          # open_clip architecture (paper uses ViT-B/16)
+  pretrained: openai      # open_clip pretrained tag (paper baseline = OpenAI CLIP)
+
+dataset:
+  # EDIT this to your DeepWeeds location:
+  deepweeds_dir: "C:/Users/coop/Desktop/data/deepweeds"
+  test_per_class: 100     # held-out, balanced test images per class (capped)
+
+lora:
+  rank: 2
+  alpha: 2.0
+  dropout: 0.25
+  adapt_matrices: [q, k, v]   # subset of {q, k, v, o}
+  encoders: both              # vision | text | both
+
+train:
+  shots: [1, 2 ,4, 8, 16]     # few-shot curve; 0 = frozen baseline (added automatically)
+  seeds: [0, 1]            # averaged over seeds (support sampling is noisy)
+  lr: 0.0002
+  batch_size: 16
+  iterations_per_shot: 300    # total iters = iterations_per_shot * shots (paper recipe)
+  weight_decay: 0.0
+
+output:
+  dir: experiments/clip_lora/outputs   # ALL artifacts go here, nowhere else
+
+device: cuda                   # cpu | cuda
