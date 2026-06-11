@@ -31,10 +31,12 @@ from src.backbone import load_backbone
 from src.datasets.plantwild import load_plantwild
 from src.datasets.plantvillage import load_plantvillage
 from src.metrics import zero_shot_accuracy
+from src.datasets.deepweeds import load_deepweeds
 
 ADAPTERS = {
     "plantwild": load_plantwild,
     "plantvillage": load_plantvillage,
+    "deepweeds": load_deepweeds,
 }
 
 

@@ -2,13 +2,18 @@
 # nothing is hardcoded in the Python files.
 
 model:
-  name: ViT-B-16-quickgelu          # open_clip architecture (paper uses ViT-B/16)
-  pretrained: openai      # open_clip pretrained tag (paper baseline = OpenAI CLIP)
+  name: ViT-B-16-quickgelu   # open_clip architecture (paper uses ViT-B/16)
+  pretrained: openai         # open_clip pretrained tag (paper baseline = OpenAI CLIP)
 
 dataset:
-  # EDIT this to your DeepWeeds location:
+  # === Swap datasets here: change `name` (and test_per_class to match) ===
+  name: plantwild            # deepweeds | plantwild | plantvillage
   deepweeds_dir: "C:/Users/coop/Desktop/data/deepweeds"
-  test_per_class: 100     # held-out, balanced test images per class (capped)
+  plantwild_dir: "C:/Users/coop/Desktop/data/plantwild"
+  plantvillage_dir: "C:/Users/coop/Desktop/data/plantvillage"
+  # held-out test images per class. Suggested: deepweeds 100 (9 classes),
+  # plantwild 30 (115 classes -> keep modest so encoding stays fast).
+  test_per_class: 25
 
 lora:
   rank: 2
@@ -18,12 +23,18 @@ lora:
   encoders: both              # vision | text | both
 
 train:
-  shots: [1, 2 ,4, 8, 16]     # few-shot curve; 0 = frozen baseline (added automatically)
-  seeds: [0, 1]            # averaged over seeds (support sampling is noisy)
+  shots: [1, 2, 4, 8, 16]     # few-shot curve; 0 = frozen baseline (added automatically)
+  seeds: [0, 1, 2]         # averaged over seeds (support sampling is noisy)
   lr: 0.0002
   batch_size: 16
   iterations_per_shot: 300    # total iters = iterations_per_shot * shots (paper recipe)
   weight_decay: 0.0
+
+# Linear-probe baseline (linear_probe.py / linear_probe_backbone.py):
+# L2-regularized multinomial logistic regression on frozen features.
+linear_probe:
+  weight_decay: 0.001         # L2 penalty on the classifier weights
+  max_iter: 100               # LBFGS iterations
 
 output:
   dir: experiments/clip_lora/outputs   # ALL artifacts go here, nowhere else

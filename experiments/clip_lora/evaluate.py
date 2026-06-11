@@ -7,7 +7,8 @@ import torch.nn.functional as F
 
 
 @torch.no_grad()
-def evaluate(model, tokenizer, test_loader, class_captions, device):
+def evaluate(model, tokenizer, test_loader, class_captions: list,
+             device: torch.device) -> dict:
     """Compute top-1 / top-5 accuracy on the test set.
 
     Returns a dict: {acc@1, acc@5, n, n_classes}.

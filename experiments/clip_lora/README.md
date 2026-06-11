@@ -16,19 +16,29 @@ comparison.
 1. Edit `config.yaml` -> `dataset.deepweeds_dir` to your DeepWeeds path.
 2. From the **project root**:
    ```
+   # CLIP-LoRA few-shot sweep (main experiment)
    python experiments/clip_lora/run.py
+
+   # Linear-probe baseline on the OpenCLIP encoder from config.yaml
+   python experiments/clip_lora/linear_probe.py
+
+   # Linear-probe baseline on any backbone in config/backbones.yaml
+   python experiments/clip_lora/linear_probe_backbone.py --backbone siglip
    ```
    First run downloads the OpenCLIP `ViT-B-16 / openai` weights to your normal
    open_clip cache (not duplicated here). Set `device: cuda` in config if you
    have GPU memory; otherwise `cpu`.
 
 ## Files
-- `config.yaml`  — every hyperparameter (lr, rank, shots, paths, batch, iters)
+- `config.yaml`  — every hyperparameter (lr, rank, shots, paths, batch, iters, linear-probe)
 - `lora.py`      — LoRA modules + inject/freeze/save (run `python lora.py` for self-tests)
 - `data.py`      — balanced support/test splits (imports `src.datasets.deepweeds`, read-only)
 - `train.py`     — few-shot LoRA training loop
 - `evaluate.py`  — top-1/5 accuracy on the test split
-- `run.py`       — orchestrator (shots x seeds sweep)
+- `run.py`       — LoRA orchestrator (shots x seeds sweep) — entry point
+- `linear_probe.py`          — linear-probe baseline on the OpenCLIP encoder — entry point
+- `linear_probe_backbone.py` — linear-probe baseline on any backbone (imports `src.backbone`, read-only) — entry point
+- `_shared.py`   — shared helpers (config/device loading, linear-probe fit/accuracy)
 - `outputs/`     — checkpoints, logs, results.json (gitignored)
 
 ## What is stored, and where

@@ -1,9 +1,10 @@
-"""Entry point for the CLIP-LoRA DeepWeeds experiment.
+"""Entry point for the CLIP-LoRA experiment.
 
 Orchestrates: load config -> build OpenCLIP model -> (optionally inject LoRA)
 -> build balanced few-shot data -> train LoRA -> evaluate -> save results.
-Sweeps over shots and seeds defined in config.yaml. Writes EVERYTHING under
-the configured output directory and nowhere else.
+Sweeps over shots and seeds defined in config.yaml. The active dataset is
+chosen by `dataset.name` in config.yaml. Writes EVERYTHING under the
+configured output directory and nowhere else.
 
 Run from the project root:
     python experiments/clip_lora/run.py
@@ -17,7 +18,6 @@ import time
 from pathlib import Path
 
 import torch
-import yaml
 from torch.utils.data import DataLoader
 
 HERE = Path(__file__).resolve().parent
@@ -26,6 +26,7 @@ if str(HERE) not in sys.path:
 
 import open_clip  # noqa: E402  (already a project dependency via OpenCLIPBackbone)
 
+from _shared import load_config, resolve_device  # noqa: E402
 from data import FewShotImageDataset, build_splits, class_prompts  # noqa: E402
 from evaluate import evaluate  # noqa: E402
 from lora import (  # noqa: E402
@@ -37,12 +38,7 @@ from lora import (  # noqa: E402
 from train import train_lora  # noqa: E402
 
 
-def load_config():
-    with open(HERE / "config.yaml") as f:
-        return yaml.safe_load(f)
-
-
-def build_model(cfg, device, inject: bool):
+def build_model(cfg: dict, device: torch.device, inject: bool):
     """Create a fresh OpenCLIP model, optionally inject + freeze LoRA."""
     model, _, preprocess = open_clip.create_model_and_transforms(
         cfg["model"]["name"], pretrained=cfg["model"]["pretrained"]
@@ -68,8 +64,9 @@ def build_model(cfg, device, inject: bool):
 
 def main():
     cfg = load_config()
-    device = torch.device(cfg["device"] if torch.cuda.is_available()
-                          or cfg["device"] == "cpu" else "cpu")
+    device = resolve_device(cfg)
+    dataset_name = cfg["dataset"]["name"]
+    print(f"Dataset: {dataset_name}")
 
     out_dir = Path(cfg["output"]["dir"])
     (out_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
@@ -86,8 +83,7 @@ def main():
             print(f"\n=== {tag} ===")
 
             support, test, label_to_idx, label_to_caption = build_splits(
-                cfg["dataset"]["deepweeds_dir"], shots,
-                cfg["dataset"]["test_per_class"], seed
+                cfg["dataset"], shots, seed
             )
             captions = class_prompts(label_to_idx, label_to_caption)
 
@@ -103,28 +99,28 @@ def main():
                 train_cfg = {**cfg["train"], "encoders": cfg["lora"]["encoders"]}
                 train_lora(model, tokenizer, support_loader, captions, train_cfg, device)
                 torch.save(lora_state_dict(model),
-                           out_dir / "checkpoints" / f"lora_{tag}.pt")
+                           out_dir / "checkpoints" / f"lora_{dataset_name}_{tag}.pt")
 
             test_ds = FewShotImageDataset(test, label_to_idx, preprocess)
             test_loader = DataLoader(test_ds, batch_size=64, shuffle=False)
             metrics = evaluate(model, tokenizer, test_loader, captions, device)
-            metrics.update(shots=shots, seed=seed)
+            metrics.update(shots=shots, seed=seed, dataset=dataset_name)
             print(f"  -> acc@1={metrics['acc@1']:.3f}  acc@5={metrics['acc@5']:.3f}")
             results.append(metrics)
 
-            with open(out_dir / "results.json", "w") as f:
+            with open(out_dir / f"results_{dataset_name}.json", "w") as f:
                 json.dump(results, f, indent=2)
 
     # console summary: mean acc@1 per shot
     print("\n" + "=" * 50)
-    print("SUMMARY (mean acc@1 over seeds)")
+    print(f"SUMMARY | {dataset_name} (mean acc@1 over seeds)")
     print("=" * 50)
     for shots in shot_list:
         accs = [r["acc@1"] for r in results if r["shots"] == shots]
         print(f"  {shots:>2}-shot:  {sum(accs)/len(accs):.3f}")
-    with open(out_dir / "logs" / f"run_{stamp}.json", "w") as f:
+    with open(out_dir / "logs" / f"run_{dataset_name}_{stamp}.json", "w") as f:
         json.dump({"config": cfg, "results": results}, f, indent=2)
-    print(f"\nResults -> {out_dir/'results.json'}")
+    print(f"\nResults -> {out_dir/f'results_{dataset_name}.json'}")
 
 
 if __name__ == "__main__":

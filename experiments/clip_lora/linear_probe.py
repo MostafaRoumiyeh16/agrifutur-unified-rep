@@ -8,8 +8,9 @@ training a linear classifier on top of frozen features.
 
 Implemented in pure torch (a softmax linear classifier trained with
 cross-entropy + L2 == multinomial logistic regression), so NO new
-dependency is introduced. Reuses data.py (and thus the project's DeepWeeds
-adapter, read-only). Writes only inside outputs/.
+dependency is introduced. The active dataset is chosen by `dataset.name`
+in config.yaml. Reuses data.py (and thus the project's adapters, read-only).
+Writes only inside outputs/.
 
 Run from the project root:
     python experiments/clip_lora/linear_probe.py
@@ -22,9 +23,6 @@ import sys
 from pathlib import Path
 
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import yaml
 from torch.utils.data import DataLoader
 
 HERE = Path(__file__).resolve().parent
@@ -33,16 +31,17 @@ if str(HERE) not in sys.path:
 
 import open_clip  # noqa: E402
 
-from data import FewShotImageDataset, build_splits, class_prompts  # noqa: E402
-
-
-def load_config():
-    with open(HERE / "config.yaml") as f:
-        return yaml.safe_load(f)
+from _shared import (  # noqa: E402
+    fit_linear_probe,
+    load_config,
+    probe_accuracy,
+    resolve_device,
+)
+from data import FewShotImageDataset, build_splits  # noqa: E402
 
 
 @torch.no_grad()
-def encode_features(model, loader, device):
+def encode_features(model, loader, device: torch.device):
     """Return (features, labels) tensors from the frozen image encoder."""
     feats, labels = [], []
     for images, y in loader:
@@ -52,33 +51,10 @@ def encode_features(model, loader, device):
     return torch.cat(feats), torch.cat(labels)
 
 
-def fit_linear_probe(X, y, num_classes, weight_decay, max_iter, device):
-    """Fit multinomial logistic regression (frozen features -> class)."""
-    clf = nn.Linear(X.shape[1], num_classes).to(device)
-    X, y = X.to(device), y.to(device)
-    opt = torch.optim.LBFGS(clf.parameters(), lr=1.0, max_iter=max_iter,
-                            line_search_fn="strong_wolfe")
-
-    def closure():
-        opt.zero_grad()
-        loss = F.cross_entropy(clf(X), y) + weight_decay * clf.weight.pow(2).sum()
-        loss.backward()
-        return loss
-
-    opt.step(closure)
-    return clf
-
-
-@torch.no_grad()
-def probe_accuracy(clf, X, y, device):
-    pred = clf(X.to(device)).argmax(1).cpu()
-    return (pred == y).float().mean().item()
-
-
 def main():
     cfg = load_config()
-    device = torch.device(cfg["device"] if (cfg["device"] == "cpu"
-                          or torch.cuda.is_available()) else "cpu")
+    device = resolve_device(cfg)
+    dataset_name = cfg["dataset"]["name"]
     probe_cfg = cfg.get("linear_probe", {})
     weight_decay = probe_cfg.get("weight_decay", 1e-3)
     max_iter = probe_cfg.get("max_iter", 100)
@@ -86,6 +62,7 @@ def main():
     out_dir = Path(cfg["output"]["dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    print(f"Dataset: {dataset_name}")
     print(f"Loading frozen {cfg['model']['name']} / {cfg['model']['pretrained']} ...")
     model, _, preprocess = open_clip.create_model_and_transforms(
         cfg["model"]["name"], pretrained=cfg["model"]["pretrained"]
@@ -96,10 +73,7 @@ def main():
     for shots in cfg["train"]["shots"]:
         for seed in cfg["train"]["seeds"]:
             # SAME split as the LoRA run -> apples-to-apples comparison
-            support, test, label_to_idx, _ = build_splits(
-                cfg["dataset"]["deepweeds_dir"], shots,
-                cfg["dataset"]["test_per_class"], seed
-            )
+            support, test, label_to_idx, _ = build_splits(cfg["dataset"], shots, seed)
             n_classes = len(label_to_idx)
 
             sup_loader = DataLoader(
@@ -116,13 +90,13 @@ def main():
             acc = probe_accuracy(clf, Xte, yte, device)
             print(f"  linear-probe {shots}-shot seed{seed}: acc@1={acc:.3f}")
             results.append({"shots": shots, "seed": seed, "acc@1": acc,
-                            "method": "linear_probe"})
+                            "method": "linear_probe", "dataset": dataset_name})
 
-    with open(out_dir / "linear_probe_results.json", "w") as f:
+    with open(out_dir / f"linear_probe_{dataset_name}_results.json", "w") as f:
         json.dump(results, f, indent=2)
 
-    # ---- comparison table vs zero-shot + LoRA (read from results.json) ----
-    lora_path = out_dir / "results.json"
+    # ---- comparison table vs zero-shot + LoRA (read from results_<dataset>.json) ----
+    lora_path = out_dir / f"results_{dataset_name}.json"
     lora = json.load(open(lora_path)) if lora_path.exists() else []
 
     def mean_acc(records, shots, method=None):
@@ -134,7 +108,7 @@ def main():
     zs = mean_acc(lora, 0)  # 0-shot rows in LoRA results = frozen zero-shot
 
     print("\n" + "=" * 64)
-    print("FEW-SHOT COMPARISON on DeepWeeds (mean acc@1 over seeds)")
+    print(f"FEW-SHOT COMPARISON on {dataset_name} (mean acc@1 over seeds)")
     print("=" * 64)
     print(f"  zero-shot (frozen, text prompts): {zs:.3f}" if zs is not None
           else "  zero-shot: run run.py for the 0-shot baseline")
@@ -147,7 +121,7 @@ def main():
         lr_s = f"{lr:.3f}" if lr is not None else "  -  "
         print(f"  {s:>5} | {lp_s:>12} | {lr_s:>10}")
     print("=" * 64)
-    print(f"Saved -> {out_dir/'linear_probe_results.json'}")
+    print(f"Saved -> {out_dir/f'linear_probe_{dataset_name}_results.json'}")
 
 
 if __name__ == "__main__":

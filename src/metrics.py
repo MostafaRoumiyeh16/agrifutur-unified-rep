@@ -65,3 +65,37 @@ def zero_shot_accuracy(
     result["n_classes"] = sim.shape[1]
     return result
 
+def knn_metrics(emb, labels, ks=(1, 5, 10)):
+    """k-NN class agreement in the embedding space (clustering quality).
+
+    For each image, find its k nearest neighbors by cosine similarity
+    (excluding itself) and check whether they share its class.
+
+    Args:
+        emb:     (N, D) L2-normalized embedding tensor
+        labels:  list of N class labels (strings)
+        ks:      neighborhood sizes to report
+
+    Returns:
+        dict with, for each k:
+          knn_acc@k  - majority-vote neighbor label matches the true label
+          purity@k   - mean fraction of the k neighbors in the same class
+        plus n and n_classes.
+    """
+    uniq = sorted(set(labels))
+    lab2i = {l: i for i, l in enumerate(uniq)}
+    y = torch.tensor([lab2i[l] for l in labels])
+
+    sim = emb @ emb.T
+    sim.fill_diagonal_(float("-inf"))      # never count an image as its own neighbor
+    ranked = sim.argsort(dim=1, descending=True)
+
+    out = {}
+    for k in ks:
+        nb = y[ranked[:, :k]]               # (N, k) neighbor labels
+        preds = torch.mode(nb, dim=1).values
+        out[f"knn_acc@{k}"] = (preds == y).float().mean().item()
+        out[f"purity@{k}"] = (nb == y.unsqueeze(1)).float().mean().item()
+    out["n"] = emb.shape[0]
+    out["n_classes"] = len(uniq)
+    return out

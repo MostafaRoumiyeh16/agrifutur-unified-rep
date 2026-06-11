@@ -15,12 +15,18 @@ import torch.nn.functional as F
 from lora import lora_parameters
 
 
-def _encode_text(model, tokens):
+def _encode_text(model, tokens: torch.Tensor) -> torch.Tensor:
     feats = model.encode_text(tokens)
     return F.normalize(feats, dim=-1)
 
 
-def train_lora(model, tokenizer, support_loader, class_captions, config, device):
+def _adapts_text_encoder(config: dict) -> bool:
+    """Whether the configured LoRA encoders include the text tower."""
+    return config.get("encoders", "both") in ("text", "both")
+
+
+def train_lora(model, tokenizer, support_loader, class_captions, config: dict,
+               device: torch.device):
     """Train LoRA factors on the support set. Returns the trained model.
 
     Args:
@@ -31,9 +37,9 @@ def train_lora(model, tokenizer, support_loader, class_captions, config, device)
         config:         dict (the 'train' + 'lora' sections matter here)
         device:         torch device
     """
-    shots = support_loader.dataset.__len__() // len(class_captions)
+    shots = len(support_loader.dataset) // len(class_captions)
     total_iters = max(1, config["iterations_per_shot"] * max(shots, 1))
-    adapt_text = config_encoders_includes_text(config)
+    adapt_text = _adapts_text_encoder(config)
 
     text_tokens = tokenizer(class_captions).to(device)
     logit_scale = model.logit_scale.exp().detach()
@@ -66,8 +72,3 @@ def train_lora(model, tokenizer, support_loader, class_captions, config, device)
             print(f"    iter {step+1}/{total_iters}  loss={loss.item():.4f}")
 
     return model
-
-
-def config_encoders_includes_text(config) -> bool:
-    enc = config.get("encoders", "both")
-    return enc in ("text", "both")

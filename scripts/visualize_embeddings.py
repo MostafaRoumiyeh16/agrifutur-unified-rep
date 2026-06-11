@@ -14,6 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import random
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 import numpy as np
@@ -34,8 +35,18 @@ def parse_args():
     parser.add_argument("--n-per-class", type=int, default=10)
     parser.add_argument("--config", default=str(ROOT / "config" / "backbones.yaml"))
     parser.add_argument("--output", default=str(ROOT / "runs" / "umap_plantwild.png"))
+    parser.add_argument("--max-classes", type=int, default=None,
+                        help="Limit to a random subset of N classes (default: all)")
     return parser.parse_args()
 
+def limit_classes(records, max_classes, seed=42):
+    """Keep only a random subset of `max_classes` classes (seeded)."""
+    labels = sorted({r["label"] for r in records})
+    if max_classes is None or max_classes >= len(labels):
+        return records
+    rng = random.Random(seed)
+    keep = set(rng.sample(labels, max_classes))
+    return [r for r in records if r["label"] in keep]
 
 def extract_crop(label: str) -> str:
     """Extract crop family from label. First word is always the crop.
@@ -122,6 +133,8 @@ def main():
 
     print(f"Loading PlantWild v2 ({args.n_per_class} per class) ...")
     records = load_plantwild(Path(args.dataset), n_per_class=args.n_per_class)
+    if args.max_classes:
+        records = limit_classes(records, args.max_classes)
     print(f"Loaded {len(records)} records across "
           f"{len({r['label'] for r in records})} classes")
 

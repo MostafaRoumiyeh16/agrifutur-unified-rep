@@ -187,6 +187,7 @@ def lora_state_dict(model: nn.Module) -> dict:
 
 
 def load_lora_state_dict(model: nn.Module, state: dict) -> None:
+    """Copy saved LoRA factors back into a freshly injected model in place."""
     own = dict(model.named_parameters())
     with torch.no_grad():
         for n, v in state.items():
